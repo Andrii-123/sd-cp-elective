@@ -9,7 +9,7 @@ No API key required. Fair use limit: 100 requests / 5 minutes.
 import requests
 
 STATION = "NL10240"
-FORMULA = "NO2"
+FORMULA = "SO2"
 
 BASE_URL = f"https://api.luchtmeetnet.nl/open_api/stations/{STATION}/measurements"
 
@@ -41,3 +41,4 @@ if __name__ == "__main__":
     print(f"Component:  {latest['formula']}")
     print(f"Value:      {latest['value']} µg/m³")
     print(f"Timestamp:  {latest['timestamp_measured']}")
+    print(latest)
