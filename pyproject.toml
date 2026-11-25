@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.44.12",
     "pandas>=3.1.1",
     "psycopg2-binary>=2.9.13",
     "requests>=2.34.2",
