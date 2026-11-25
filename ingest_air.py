@@ -15,6 +15,33 @@ good value. Never let a null silently enter downstream calculations.
 import sys
 import requests
 import pandas as pd
+import psycopg2
+
+
+DB_CONFIG = {
+    "host": "database-1.clcquqse8sh5.eu-north-1.rds.amazonaws.com",
+    "port": 5432,
+    "dbname": "postgres",
+    "user": "postgres",
+    "password": "REMOVED",
+    "sslmode": "require",
+}
+
+
+def insert_reading(reading):
+    conn = psycopg2.connect(**DB_CONFIG)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO sensor_readings (station_id, timestamp, component, value)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT DO NOTHING
+        """,
+        (STATION, reading["timestamp_measured"], reading["formula"], reading["value"]),
+    )
+    conn.commit()
+    cur.close()
+    conn.close()
 
 
 def filter_no2_readings(df):
@@ -68,3 +95,6 @@ if __name__ == "__main__":
     print(f"Formula:   {latest['formula']}")
     print(f"Value:     {latest['value']} µg/m³")
     print(f"Timestamp: {latest['timestamp_measured']}")
+
+    insert_reading(latest)
+    print("Inserted into database.")
