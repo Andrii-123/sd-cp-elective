@@ -1,2 +1,3 @@
 global-bundle.pem
 .DS_Store
+.env

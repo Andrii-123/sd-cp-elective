@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# Python environment & caches
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+
+# Git
+.git/
+.gitignore
+
+# Docs, notebooks & editor files
+docs/
+**/*.ipynb
+**/.ipynb_checkpoints/
+.vscode/
+.idea/

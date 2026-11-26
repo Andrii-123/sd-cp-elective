@@ -16,20 +16,26 @@ import sys
 import requests
 import pandas as pd
 import psycopg2
+import os
+from dotenv import load_dotenv
 
 
-DB_CONFIG = {
-    "host": "database-1.clcquqse8sh5.eu-north-1.rds.amazonaws.com",
-    "port": 5432,
-    "dbname": "postgres",
-    "user": "postgres",
-    "password": "REMOVED",
-    "sslmode": "require",
-}
+load_dotenv()
+
+
+def get_db_config():
+    return {
+        "host": os.environ["DB_HOST"],
+        "port": int(os.environ.get("DB_PORT", 5432)),
+        "dbname": os.environ["DB_NAME"],
+        "user": os.environ["DB_USER"],
+        "password": os.environ["DB_PASSWORD"],
+        "sslmode": "require",
+    }
 
 
 def insert_reading(reading):
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = psycopg2.connect(**get_db_config())
     cur = conn.cursor()
     cur.execute(
         """
