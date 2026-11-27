@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir boto3 python-dotenv flask
+COPY getTrafficReadings.py ingest_traffic.py ./
+EXPOSE 8001
+CMD ["python", "ingest_traffic.py"]
