@@ -14,42 +14,60 @@ AirBreda predicts NO₂ at the A27/Breda interchange from live traffic. It inges
 ## 1. System Architecture (as deployed)
 
 Three long-running containers on one EC2 VM, on a shared Docker network. Only the dashboard is reachable from the internet. The ingestion services write directly to RDS and S3; the Day 2 Redis queue is not part of the deployment ([ADR-002](adr/0002-messaging-architecture.md), superseded).
-
+ 
 ```mermaid
 flowchart LR
-    USER["Grader / public browser"]
-    DEV["Developer laptop<br/>(my IP only)"]
-    LM["Luchtmeetnet API<br/>station NL10240"]
-    NDW["NDW Open Data<br/>A27 sites hrl, hrr, vwd, vwa"]
-
-    subgraph aws["AWS account, eu-north-1 (Stockholm)"]
-        subgraph vpc["Default VPC"]
-            subgraph vm["EC2 airbreda-vm: t3.micro, Amazon Linux 2023, 2 GB swap<br/>VM security group: 22 from my IP, 8000 from anywhere"]
-                subgraph net["Docker network airbreda"]
-                    IA["air-ingest<br/>ingest_air.py<br/>/health :8000, internal only"]
-                    IT["traffic-ingest<br/>ingest_traffic.py<br/>/health :8001, internal only"]
-                    DASH["dashboard<br/>dashboard.py + predict.py<br/>model.pkl baked into the image<br/>VM port 8000"]
-                end
-            end
-            RDS[("RDS PostgreSQL database-1<br/>table sensor_readings<br/>RDS security group: 5432 from VM group + my IP")]
-        end
-        S3[("S3 airbreda-ndw-data<br/>ndw/YYYY-MM-DD/HH-site.csv")]
-        ROLE["IAM role airbreda-ec2-role<br/>inline policy airbreda-s3-ndw-access:<br/>ListBucket on the bucket<br/>GetObject + PutObject on bucket/*"]
+    subgraph ext["Internet"]
+        direction TB
+        LM["Luchtmeetnet API<br/>station NL10240"]
+        NDW["NDW Open Data<br/>4 A27 sites"]
+        USER["Public browser<br/>(grader)"]
+        DEV["My laptop"]
     end
-
-    USER -->|"HTTP 8000: /, /site/hrl ... /site/vwa, /health"| DASH
-    DEV -->|"SSH 22, key airbreda-key"| vm
-    DEV -.->|"PostgreSQL 5432 + IAM user keys<br/>training data only"| RDS
-    LM -->|"HTTPS, hourly"| IA
-    NDW -->|"HTTP, hourly"| IT
-    IA -->|"INSERT, 5432<br/>DB password from .env"| RDS
-    IT -->|"PutObject"| S3
-    DASH -->|"SELECT newest NO₂"| RDS
-    DASH -->|"ListBucket + GetObject"| S3
-    DASH -->|"GET /health"| IA
-    DASH -->|"GET /health"| IT
-    ROLE -.->|"attached to the instance<br/>temporary credentials"| vm
+ 
+    subgraph aws["AWS eu-north-1"]
+        subgraph vm["EC2 airbreda-vm (t3.micro)<br/>security group: 22 my IP, 8000 anyone"]
+            subgraph net["Docker network airbreda"]
+                direction TB
+                IA["air-ingest"]
+                IT["traffic-ingest"]
+                DASH["dashboard<br/>+ model.pkl"]
+            end
+        end
+        subgraph store["Storage"]
+            direction TB
+            RDS[("RDS PostgreSQL<br/>sensor_readings")]
+            S3[("S3<br/>airbreda-ndw-data")]
+        end
+        ROLE{{"IAM role airbreda-ec2-role<br/>S3 List, Get, Put<br/>on airbreda-ndw-data only"}}
+    end
+ 
+    LM -->|1| IA
+    NDW -->|2| IT
+    IA -->|3| RDS
+    IT -->|4| S3
+    USER -->|5| DASH
+    DASH -->|6| RDS
+    DASH -->|7| S3
+    DASH -.->|8| IA
+    DASH -.->|8| IT
+    ROLE -.->|9| vm
+    DEV -.->|10| vm
+    DEV -.->|10| RDS
 ```
+ 
+| # | Flow | How | Allowed by / authentication |
+|---|------|-----|-----------------------------|
+| 1 | Luchtmeetnet → `air-ingest` | HTTPS GET, hourly | VM outbound; open data, no authentication |
+| 2 | NDW → `traffic-ingest` | HTTP download, hourly | VM outbound; open data, no authentication |
+| 3 | `air-ingest` → RDS | `INSERT`, PostgreSQL 5432, private inside the VPC | RDS security group (source = VM security group); DB user + password from `.env` (`chmod 600`) |
+| 4 | `traffic-ingest` → S3 | `PutObject`, HTTPS via the internet gateway | IAM role (no access keys on the VM) |
+| 5 | Browser → `dashboard` | HTTP 8000: `/`, `/site/{site_id}`, `/health` | VM security group: 8000 from `0.0.0.0/0`; public, read-only |
+| 6 | `dashboard` → RDS | `SELECT` newest NO₂ | Same as 3 |
+| 7 | `dashboard` → S3 | `ListBucket` + `GetObject` | IAM role |
+| 8 | `dashboard` → ingestion containers | `GET /health` on 8000 / 8001 | Docker network only; no VM port published |
+| 9 | IAM role → VM | Temporary credentials via instance metadata | Role attached to the instance |
+| 10 | My laptop → VM / RDS | SSH 22 (key `airbreda-key`); PostgreSQL 5432 for training data | Security groups: my IP (/32) only |
 
 ### Trust boundaries: who can access what
 
@@ -199,7 +217,7 @@ The decision I am least confident in is running everything on a single `t3.micro
 
 The model is the part of the system that would change most with a full year of data. With 28 rows, it effectively learned "NO₂ rises through the day": the traffic coefficient is positive but close to zero. With a year of readings, I would change three things:
 
-- **Features.** Wind speed and direction and temperature, because NO₂ near a motorway depends heavily on whether the wind blows from the road towards the station. Day of the week and holidays. The hour of the day as a cyclic value, so that 23:00 and 00:00 count as close together. Traffic averaged over the hour instead of a one-minute snapshot, and possibly per direction, so the model can tell whether traffic upwind of the station matters more.
+- **Features.** Wind speed and direction and temperature, because NO₂ near a motorway depends heavily on whether the wind blows from the road towards the station. Day of the week and holidays. The hour of the day as a cyclic value, so that 23:00 and 00:00 count as close together.
 - **Algorithm.** Only if a model like gradient boosting clearly beats the linear regression on held-out months. Otherwise the simpler model stays, for the same reasons as today.
 - **Evaluation.** Split by time instead of randomly, for example train on ten months and test on the next two, so the model is never tested on hours it has effectively already seen. Check errors per season and per hour of the day, and always compare against the "predict the average" baseline. I would also replace the sigmoid score with a classifier trained on real exceedances, so that the exceedance risk becomes an actual probability rather than a rescaled prediction.
 
