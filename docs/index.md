@@ -39,7 +39,7 @@ flowchart LR
             RDS[("RDS PostgreSQL<br/>sensor_readings")]
             S3[("S3<br/>airbreda-ndw-data")]
         end
-        ROLE{{"IAM role airbreda-ec2-role<br/>S3 List, Get, Put<br/>on airbreda-ndw-data only"}}
+        ROLE["IAM role airbreda-ec2-role<br/>S3 List, Get, Put<br/>on airbreda-ndw-data only"]
     end
  
     LM -->|1| IA
