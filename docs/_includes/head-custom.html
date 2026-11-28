@@ -1,0 +1,21 @@
+<!-- Render ```mermaid code blocks as diagrams. GitHub Pages shows them as plain code otherwise. -->
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    // Jekyll turns ```mermaid into a code block with class "language-mermaid".
+    document.querySelectorAll("code.language-mermaid").forEach((code) => {
+      const diagram = document.createElement("pre");
+      diagram.className = "mermaid";
+      diagram.textContent = code.textContent;   // decodes &lt;br/&gt; back to <br/>
+      const block = code.closest("div.language-mermaid") || code.closest("pre") || code;
+      block.replaceWith(diagram);
+    });
+
+    mermaid.initialize({ startOnLoad: false, theme: "default" });
+    await mermaid.run({ querySelector: "pre.mermaid" });
+  });
+</script>
+<style>
+  pre.mermaid { background: none; border: none; text-align: center; overflow-x: auto; }
+</style>
